@@ -328,15 +328,31 @@ src/main/resources
 ## 📖 Actividades del laboratorio
 
 ### 1. Familiarización con el código base
-- Revisa el paquete `model` con las clases `Blueprint` y `Point`.
-  <img width="604" height="852" alt="image" src="https://github.com/user-attachments/assets/8442fd66-87e9-4c78-81e4-eb4dc70243bd" />
 
-- Entiende la capa `persistence` con `InMemoryBlueprintPersistence`.
-  <img width="1319" height="816" alt="image" src="https://github.com/user-attachments/assets/4510410a-70e9-41ee-a732-73e0bb48d3b0" />
+Lo primero fue revisar cómo está armado el proyecto. Hay cuatro capas: modelo,
+persistencia, servicios y controladores. Si se cambia el almacén o el filtro, el
+controlador no hay que tocarlo.
 
-- Analiza la capa `services` (`BlueprintsServices`) y el controlador `BlueprintsAPIController`.
-- <img width="1064" height="783" alt="image" src="https://github.com/user-attachments/assets/1a272265-57f8-4708-a6dd-0c660cc2c592" />
+En `model` están `Blueprint` y `Point`. Un blueprint es el autor, el nombre y la
+lista de puntos. `Point` es un record con `x` y `y`; no es una tabla, solo un
+punto del dibujo.
 
+<img width="604" height="852" alt="Clases Blueprint y Point" src="https://github.com/user-attachments/assets/8442fd66-87e9-4c78-81e4-eb4dc70243bd" />
+
+En persistencia, `InMemoryBlueprintPersistence` guarda todo en un
+`ConcurrentHashMap`. Al arrancar carga tres planos de ejemplo: `john/house`,
+`john/garage` y `jane/garden`. Si uno ya existe, `save` falla; si no está, el
+`get` también falla. Eso es el contrato de `BlueprintPersistence`.
+
+<img width="1319" height="816" alt="InMemoryBlueprintPersistence" src="https://github.com/user-attachments/assets/4510410a-70e9-41ee-a732-73e0bb48d3b0" />
+
+`BlueprintsServices` no usa la clase concreta: le inyectan la interfaz
+`BlueprintPersistence` y un `BlueprintsFilter`. El controlador solo llama a los
+servicios. Por eso en el punto 2 no hubo que cambiar `BlueprintsServices`.
+
+<img width="1064" height="783" alt="BlueprintsServices" src="https://github.com/user-attachments/assets/1a272265-57f8-4708-a6dd-0c660cc2c592" />
+
+El controlador con el path nuevo está en el punto 3 (`image-6.png`).
 
 # 2. Migración a persistencia en PostgreSQL
 
@@ -525,7 +541,12 @@ y sus puntos se numeraron en `ordinal`, a continuación de los datos semilla:
 
 ![Los puntos de sebas/kaiser con ordinal 0 y 1](image-12.png)
 
-<!-- TODO paso 3: captura de la consola de Maven reiniciando la aplicacion -->
+Paso 3 — `Ctrl+C` en la app y otra vez `mvn spring-boot:run`. Docker se dejó
+corriendo. En el log tiene que salir el perfil; con postgres aparece
+`The following 1 profile is active: "postgres"`. Así se ve la consola al
+arrancar (en esta captura el perfil es `default`):
+
+![Consola de Maven al arrancar la aplicación](image-13.png)
 
 Paso 4 — tras reiniciar, el blueprint sigue siendo consultable desde la API:
 
@@ -728,18 +749,94 @@ y `405` por verbo no soportado) están cubiertos por las pruebas automatizadas d
 respuesta.
 
 
-### 4. OpenAPI / Swagger
-- Configura `springdoc-openapi` en el proyecto.  
-- Expón documentación automática en `/swagger-ui.html`.  
-- Anota endpoints con `@Operation` y `@ApiResponse`.
+# 4. OpenAPI / Swagger
 
-### 5. Filtros de *Blueprints*
-- Implementa filtros:
-  - **RedundancyFilter**: elimina puntos duplicados consecutivos.  
-  - **UndersamplingFilter**: conserva 1 de cada 2 puntos.  
-- Activa los filtros mediante perfiles de Spring (`redundancy`, `undersampling`).  
+En el `pom.xml` está `springdoc-openapi-starter-webmvc-ui`. Con eso Spring arma
+Swagger solo, no hay que escribir un YAML.
+
+`OpenApiConfig` pone el título, la versión `v1` y una descripción corta. Se abre
+en:
+
+- Swagger UI: <http://localhost:8080/swagger-ui.html>
+- OpenAPI JSON: <http://localhost:8080/v3/api-docs>
+
+En cada endpoint pusimos `@Operation` y un `@ApiResponse` por código. Los
+`@Parameter` llevan ejemplos (`john`, `house`) para no tener que recordar los
+nombres al probar.
+
+Ojo: el DTO también se llama `ApiResponse`. Java no deja importar las dos clases
+a la vez, así que en el controlador el DTO va por import y la anotación de
+Swagger con el nombre largo.
+
+#### Evidencia — Swagger
+
+Probamos todo desde Swagger. Ahí se ve el path, el código HTTP, las cabeceras y
+el JSON.
+
+Path y anotaciones:
+
+![Path /api/v1/blueprints en el controlador](image-6.png)
+
+GET de un autor (`200`):
+
+![GET desde Swagger](image-16.png)
+
+POST de un blueprint nuevo (`201` y cabecera `Location`):
+
+![POST desde Swagger](image-15.png)
+
+Autor que no existe (`404`):
+
+![404 desde Swagger](image-17.png)
+
+# 5. Filtros de *Blueprints*
+
+Hay tres filtros, todos implementan `BlueprintsFilter`. El servicio los usa
+solo en `getBlueprint` (cuando se pide un plano por autor y nombre). Si se listan
+todos o los de un autor, salen los puntos como están guardados.
+
+| Perfil | Qué hace | `john/house` |
+|--------|----------|--------------|
+| *(ninguno)* | `IdentityFilter`, no toca nada | 4 puntos |
+| `redundancy` | quita duplicados seguidos | igual, porque house no tiene repetidos juntos |
+| `undersampling` | deja 1 de cada 2 (posiciones 0, 2, 4…) | 2 puntos: `(0,0)` y `(10,10)` |
+
+`RedundancyFilter` solo borra si el punto es igual al de al lado. Si va
+`(1,1), (2,2), (1,1)` se quedan los tres. Para verlo hay que crear uno con
+puntos repetidos, tipo `[{"x":1,"y":1},{"x":1,"y":1},{"x":2,"y":2}]`.
+
+El perfil del filtro se pone junto con el de la base, separados por coma. Si se
+pone solo `redundancy`, se apaga `postgres` y vuelve a memoria:
+
+```bash
+# Linux / macOS / Git Bash
+mvn spring-boot:run -Dspring-boot.run.profiles=postgres,undersampling
+mvn spring-boot:run -Dspring-boot.run.profiles=postgres,redundancy
+```
+
+```powershell
+# PowerShell (van las comillas)
+mvn spring-boot:run "-Dspring-boot.run.profiles=postgres,undersampling"
+mvn spring-boot:run "-Dspring-boot.run.profiles=postgres,redundancy"
+```
+
+`IdentityFilter` está con `@Profile("!redundancy & !undersampling")`. Si no, al
+activar otro filtro quedarían dos beans y Spring no arranca.
+
+#### Evidencia — filtros
+
+Los casos de los filtros están en `BlueprintsFilterTest` y salen en las 19
+pruebas:
+
+![mvn test: 19 pruebas](image-18.png)
+
+Sin filtro, el GET de `john` trae `house` con los 4 puntos. Con
+`undersampling` deberían quedar 2.
+
+![GET de john sin filtro](image-16.png)
 
 ---
+
 
 ## ✅ Entregables
 
