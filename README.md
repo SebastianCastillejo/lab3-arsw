@@ -335,6 +335,8 @@ src/main/resources
   <img width="1319" height="816" alt="image" src="https://github.com/user-attachments/assets/4510410a-70e9-41ee-a732-73e0bb48d3b0" />
 
 - Analiza la capa `services` (`BlueprintsServices`) y el controlador `BlueprintsAPIController`.
+- <img width="1064" height="783" alt="image" src="https://github.com/user-attachments/assets/1a272265-57f8-4708-a6dd-0c660cc2c592" />
+
 
 # 2. Migración a persistencia en PostgreSQL
 
