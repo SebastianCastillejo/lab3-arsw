@@ -328,8 +328,12 @@ src/main/resources
 ## 📖 Actividades del laboratorio
 
 ### 1. Familiarización con el código base
-- Revisa el paquete `model` con las clases `Blueprint` y `Point`.  
-- Entiende la capa `persistence` con `InMemoryBlueprintPersistence`.  
+- Revisa el paquete `model` con las clases `Blueprint` y `Point`.
+  <img width="604" height="852" alt="image" src="https://github.com/user-attachments/assets/8442fd66-87e9-4c78-81e4-eb4dc70243bd" />
+
+- Entiende la capa `persistence` con `InMemoryBlueprintPersistence`.
+  <img width="1319" height="816" alt="image" src="https://github.com/user-attachments/assets/4510410a-70e9-41ee-a732-73e0bb48d3b0" />
+
 - Analiza la capa `services` (`BlueprintsServices`) y el controlador `BlueprintsAPIController`.
 
 # 2. Migración a persistencia en PostgreSQL
